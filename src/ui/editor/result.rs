@@ -1,12 +1,13 @@
 use super::*;
 
-pub const REDIRECT_KINDS: [(&str, &str); 6] = [
+pub const REDIRECT_KINDS: [(&str, &str); 7] = [
     ("", "None"),
     ("post", "Form post"),
     ("get", "GET"),
     ("get_with_processing", "GET with processing"),
     ("post_iframes", "Iframes"),
     ("redirect_html", "Ready-made HTML"),
+    ("raw", "Raw redirect object"),
 ];
 
 /// The variant a redirect picker switches to. Every destination starts blank,
@@ -28,17 +29,21 @@ pub fn default_redirect(tag: &str) -> Option<RedirectDef> {
             }],
         },
         "redirect_html" => RedirectDef::RedirectHtml { html: blank() },
+        "raw" => RedirectDef::Raw {
+            expr: Expr::parse("void").expect("void literal parses"),
+        },
         _ => return None,
     })
 }
 
-/// The url, or the HTML document for `redirect_html`.
+/// The expression for a URL, HTML document, or raw redirect object.
 pub fn set_redirect_text(r: &mut RedirectDef, t: Expr) {
     match r {
         RedirectDef::Post { url, .. }
         | RedirectDef::Get { url }
         | RedirectDef::GetWithProcessing { url } => *url = t,
         RedirectDef::RedirectHtml { html } => *html = t,
+        RedirectDef::Raw { expr } => *expr = t,
         RedirectDef::PostIframes { .. } => {}
     }
 }
@@ -125,6 +130,13 @@ pub fn ResultForm(doc: RwSignal<Integration>, rev: RwSignal<u32>, part: Part) ->
                 "Rendered as-is. Usually an auto-submitting form the gateway handed back.",
                 8,
                 html.src().to_string(),
+            )
+            .into_any(),
+        Some(RedirectDef::Raw { expr }) => destination(
+                "Redirect object",
+                "An expression that returns the redirect object. Null or void omits the redirect.",
+                8,
+                expr.src().to_string(),
             )
             .into_any(),
         Some(RedirectDef::PostIframes { iframes }) => view! {

@@ -72,6 +72,12 @@ fn builtins() -> impl Iterator<Item = (&'static str, Rc<Function>)> {
             "HMAC-SHA-256 with the given key, lowercase hex."
         ),
         declare_fn!(
+            "verify_hmac_sha256_base64",
+            digests::verify_hmac_sha256_base64,
+            (String, String, String),
+            "Verifies a standard Base64 HMAC-SHA-256 signature using a UTF-8 key."
+        ),
+        declare_fn!(
             "hmac_sha512",
             digests::hmac_sha512,
             (String, String),
@@ -226,6 +232,21 @@ mod digests {
         let mut mac = <Hmac<sha2::Sha256>>::new_from_slice(key.as_bytes()).map_err(bad_key)?;
         mac.update(v.as_bytes());
         Ok(hex::encode(mac.finalize().into_bytes()).into())
+    }
+
+    pub fn verify_hmac_sha256_base64(_: Ctx, body: String, key: String, signature: String) -> Out {
+        use base64::engine::general_purpose::STANDARD;
+        use hmac::{Hmac, KeyInit, Mac};
+
+        if key.is_empty() {
+            return Ok(false.into());
+        }
+        let Ok(signature) = STANDARD.decode(signature) else {
+            return Ok(false.into());
+        };
+        let mut mac = <Hmac<sha2::Sha256>>::new_from_slice(key.as_bytes()).map_err(bad_key)?;
+        mac.update(body.as_bytes());
+        Ok(mac.verify_slice(&signature).is_ok().into())
     }
 
     pub fn hmac_sha512(_: Ctx, v: String, key: String) -> Out {

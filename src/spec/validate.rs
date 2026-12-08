@@ -640,9 +640,8 @@ mod tests {
     fn checks_the_redirect_and_the_requisites_like_any_other_expression() {
         let m = r#"{ "pay": { "requests": [{ "name": "c", "path": "'/c'" }],
                     "result": { "status": "\"pending\"",
-                                "redirect_request": { "type": "post",
-                                                      "url": "steps.nope.body.url",
-                                                      "params": "{}" },
+                                "redirect_request": { "type": "raw",
+                                                      "expr": "steps.nope.body.redirect" },
                                 "requisites": "{\"iban\": resp.body.iban}" } } }"#;
         let e = validate(&doc(m, "[]")).unwrap_err().to_string();
         assert!(e.contains("`steps.nope`"), "{e}");

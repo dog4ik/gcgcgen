@@ -569,6 +569,7 @@ mod result {
                 .as_ref()
                 .map(|e| eval_object(e, scope, "requisites"))
                 .transpose()?
+                .flatten()
                 .filter(|m| !m.is_empty()),
         })
     }
@@ -585,7 +586,8 @@ mod result {
                 };
                 RedirectRequest::Post {
                     url,
-                    params: eval_object(params, scope, "redirect_request.params")?,
+                    params: eval_object(params, scope, "redirect_request.params")?
+                        .unwrap_or_default(),
                 }
             }
             RedirectDef::Get { url } => {
@@ -615,13 +617,17 @@ mod result {
                     };
                     out.push(Iframe {
                         url,
-                        data: eval_object(&frame.data, scope, &format!("{loc}.data"))?,
+                        data: eval_object(&frame.data, scope, &format!("{loc}.data"))?
+                            .unwrap_or_default(),
                     });
                 }
                 if out.is_empty() {
                     return Ok(None);
                 }
                 RedirectRequest::PostIframes { iframes: out }
+            }
+            RedirectDef::Raw { expr } => {
+                return Ok(eval_object(expr, scope, "redirect_request")?.map(RedirectRequest::Raw))
             }
         }))
     }
@@ -642,13 +648,13 @@ mod result {
         e: &crate::spec::Expr,
         scope: &Value,
         loc: &str,
-    ) -> Result<Map<String, Value>> {
+    ) -> Result<Option<Map<String, Value>>> {
         match e
             .eval(scope)
             .map_err(|e| EngineError::Decode(format!("{loc}: {e}")))?
         {
-            Some(Value::Object(m)) => Ok(m),
-            None | Some(Value::Null) => Ok(Map::new()),
+            Some(Value::Object(m)) => Ok(Some(m)),
+            None | Some(Value::Null) => Ok(None),
             Some(other) => Err(EngineError::Decode(format!(
                 "{loc} evaluated to {}, but it must be an object",
                 match other {
@@ -864,6 +870,39 @@ mod tests {
         assert_eq!(t.status, Status::Approved);
         assert_eq!(t.redirect_request, None);
         assert_eq!(t.requisites, None, "an empty object is not worth sending");
+    }
+
+    #[test]
+    fn a_raw_redirect_sends_the_evaluated_object_as_is() {
+        let mapping: ResultMapping = serde_json::from_value(json!({
+            "status": "'pending'",
+            "redirect_request": {"type": "raw", "expr": "steps.c.body.redirect"}
+        }))
+        .unwrap();
+        let redirect = json!({
+            "type": "get_with_processing",
+            "url": "https://pay.example/session",
+            "extra": {"order": "R1"}
+        });
+        let mut scope = json!({"steps": {"c": {"body": {"redirect": redirect}}}});
+        let response = build_response(&mapping, &scope).unwrap();
+        let wire = serde_json::to_value(response).unwrap();
+        assert_eq!(wire["redirect_request"], redirect);
+        let decoded: TransactionResponse = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), wire);
+
+        scope["steps"]["c"]["body"]["redirect"] = Value::Null;
+        let response = build_response(&mapping, &scope).unwrap();
+        assert!(serde_json::to_value(response)
+            .unwrap()
+            .get("redirect_request")
+            .is_none());
+
+        scope["steps"]["c"]["body"]["redirect"] = json!([]);
+        let error = build_response(&mapping, &scope).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("redirect_request evaluated to an array, but it must be an object"));
     }
 
     #[test]

@@ -23,7 +23,7 @@ pub struct TransactionResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RedirectRequest {
     Post {
         url: String,
@@ -42,6 +42,9 @@ pub enum RedirectRequest {
     RedirectHtml {
         html: String,
     },
+    /// The complete redirect object to send to the platform.
+    #[serde(untagged)]
+    Raw(Map<String, Value>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -201,7 +204,14 @@ mod tests {
                 html: "<form/>".into(),
             },
         ]
-        .map(|r| serde_json::to_value(r).unwrap()["type"].clone());
+        .map(|r| {
+            let json = serde_json::to_value(&r).unwrap();
+            assert_eq!(
+                serde_json::from_value::<RedirectRequest>(json.clone()).unwrap(),
+                r
+            );
+            json["type"].clone()
+        });
         assert_eq!(
             tags,
             [

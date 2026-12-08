@@ -214,6 +214,10 @@ pub enum RedirectDef {
     RedirectHtml {
         html: Expr,
     },
+    /// Evaluates to the redirect object sent to the platform.
+    Raw {
+        expr: Expr,
+    },
 }
 
 impl RedirectDef {
@@ -225,6 +229,7 @@ impl RedirectDef {
                 iframes.iter().flat_map(|f| [&f.url, &f.data]).collect()
             }
             RedirectDef::RedirectHtml { html } => vec![html],
+            RedirectDef::Raw { expr } => vec![expr],
         }
     }
 
@@ -236,6 +241,7 @@ impl RedirectDef {
             RedirectDef::GetWithProcessing { .. } => "get_with_processing",
             RedirectDef::PostIframes { .. } => "post_iframes",
             RedirectDef::RedirectHtml { .. } => "redirect_html",
+            RedirectDef::Raw { .. } => "raw",
         }
     }
 }
